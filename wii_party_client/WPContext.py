@@ -21,7 +21,6 @@ from ..locations import LOCATION_NAME_TO_ID, location_table
 
 tracker_loaded = False
 try:
-
     from worlds.tracker.TrackerClient import TrackerGameContext as SuperContext, \
                                             TrackerCommandProcessor as SuperCommandProcessor
     tracker_loaded = True
@@ -34,9 +33,11 @@ YAML_GAME_VERSION = None
 
 ITEM_ID_TO_NAME = {data.code: name for name, data in item_table.items()}
 LOCATION_ID_TO_NAME = {data.code: name for name, data in location_table.items()}
+
 CLIENT_VERSION = "0.0.1"
 COMPATIBLE_VERSIONS = []
 CONSUMABLE_STORAGE_CATEGORY = "wii_party"
+
 MINIGAME_POOL_REWRITE_SECONDS = 2.0
 logger = logging.getLogger("Client")
 
@@ -46,7 +47,7 @@ status_messages = {
     ConnectionState.CONNECTED: "Connected to Dolphin but no specific state found...",
     ConnectionState.BGI: "In Board Game Island",
     ConnectionState.GLOBE_TROT: "In Globe Trot",
-    ConnectionState.MII_OF_A_KIND: "In Mii of a Kind/Swap Mii",
+    ConnectionState.MII_OF_A_KIND: "In Mii of a Kind / Swap Mii",
     ConnectionState.SPIN_OFF: "In Spin-Off",
     ConnectionState.BINGO: "In Bingo",
     ConnectionState.MINIGAME: "In a Minigame",
@@ -73,7 +74,7 @@ class WPCommandProcessor(SuperCommandProcessor):
                 f"\n=========================================\n"
                 f"Welcome to debug mode! This is what a debug message will look like!\n"
                 f"Debug mode will tell you about things such as: Is the game ready_to_handle?\n"
-                f"Has my item been stopped from swapping? What's the current forced_item_id?\n"
+                f"What's the minigame pool looking like?\n"
                 f"You can use /change_debug_amount to change the amount of debug messages stored "
                 f"at once so the client doesn't spam messages!"
                 f"\n=========================================\n"
@@ -147,7 +148,6 @@ class WPCommandProcessor(SuperCommandProcessor):
         logger.info(f"[Memory Read] {addr_type} at {hex(final_address)}. Result: {result}")
         return result
 
-# noinspection PyDeprecation
 # noinspection PyAttributeOutsideInit
 class WPContext(SuperContext):
     tags = {"AP"}
@@ -162,7 +162,7 @@ class WPContext(SuperContext):
     last_error_message: Optional[str] = None
     settings = get_settings()["wii_party_settings"]
     auto_open: bool = settings["auto_open"]
-    dolphin_exe_path: str = settings["dolphin_exe_path"]
+    dolphin_path: str = settings["dolphin_path"]
     path_to_json: str = settings["wp_json_path"]
 
     def __init__(self, server_address: str, password: str):
@@ -171,7 +171,6 @@ class WPContext(SuperContext):
         self.addresslib = AddressLib()
         self.items_received = []
         self.items_handled = set()
-        self.seed: Optional[str] = None
         self.start_process = True
 
         # Lists for items
@@ -203,7 +202,7 @@ class WPContext(SuperContext):
     # One-shot items, key is scoped per slot
     @property
     def consumable_storage_key(self) -> Optional[str]:
-        if self.seed is None or self.slot is None:
+        if self.slot is None:
             return None
         return f"{CONSUMABLE_STORAGE_CATEGORY}_{self.slot}"
 
@@ -387,9 +386,7 @@ class WPContext(SuperContext):
                 logger.info(f"Version check passed! (v{CLIENT_VERSION})")
 
         elif cmd == "RoomInfo":
-            new_seed = args.get("seed_name", "unknown")
-
-            self.seed = new_seed
+            pass
 
         elif cmd == "ReceivedItems":
             asyncio.create_task(self._handle_received_items_consumables(args))
@@ -418,7 +415,7 @@ class WPContext(SuperContext):
 
     def make_gui(self):
         ui = super().make_gui()
-        ui.base_title = f"Archipelago Wii Party Client (Version {CLIENT_VERSION}) | AP Version"
+        ui.base_title = f"Wii Party Archipelago Client (Version {CLIENT_VERSION}) | AP Version"
         return ui
 
     # --- Log types ---
@@ -429,7 +426,7 @@ class WPContext(SuperContext):
         if self.DEBUGGING:
             if message not in self.last_debug_messages:
                 self.last_debug_messages.append(message)
-                logger.info(f"[Wii Party Debug] {message}")
+                logger.info(f"[WP Debug] {message}")
 
     def toggle_log(self, key: str, message_true: str, message_false: str, condition: bool, debug_mode: bool):
         """2 messages, one for true, one for false. Checks the key and if the condition has changed, sends the message"""
@@ -508,9 +505,10 @@ class WPContext(SuperContext):
 
         ids = set()
         for location in locations:
-            if isinstance(location, int):
-                location = LOCATION_ID_TO_NAME.get(location, "")
-            if location.startswith("Win "):
+            location = LOCATION_ID_TO_NAME.get(location, "")
+
+            # If the location starts with Win, and it's actually a minigame
+            if location.startswith("Win ") and WPUtils.minigame_name_to_id(location.removeprefix("Win ")):
                 minigame_id = WPUtils.minigame_name_to_id(location.removeprefix("Win "))
                 if minigame_id is not None:
                     ids.add(minigame_id)
@@ -623,7 +621,7 @@ class WPContext(SuperContext):
                 unlock_value &= ~button_values[button]
 
         if unlock_value != self.last_button_unlock_value:
-            self.game_interface.dolphin_client.write_word(MenuAddresses.button_unlock, unlock_value)
+            self.game_interface.dolphin_client.write(UnlockAddresses.button_unlock, unlock_value)
             self.last_button_unlock_value = unlock_value
 
 
@@ -712,7 +710,7 @@ class WPContext(SuperContext):
         # Need to figure out some way of getting the riivolution to the user, might just store it in the user's
         # dolphin appdata folder idk
 
-        subprocess.run([f"{self.dolphin_exe_path} --exec={self.path_to_json} -b --config=Dolphin.Core.EnableCheats=False "
+        subprocess.run([f"{self.dolphin_path} --exec={self.path_to_json} -b --config=Dolphin.Core.EnableCheats=False "
                         f"--config=Achievements.Achievements.Enabled=False"])
 
 
@@ -767,9 +765,7 @@ class WPContext(SuperContext):
 
         Currently, checks how far away the player is from the goal, determines if they are physically past the obstacle"""
 
-        p1_spots_left = self.game_interface.dolphin_client.read_pointer(self.addresslib.bgi_data,
-                                                                        Pointers.BGI.p1_to_goal,
-                                                                        "word")
+        p1_spots_left = self.game_interface.dolphin_client.read(BGIAddresses.p1_to_goal)
 
         if p1_spots_left > 73 or p1_spots_left < 0:
             return

@@ -4,13 +4,9 @@ import Utils
 import dolphin_memory_engine as dme
 import asyncio
 import psutil
+from .memory_addresses import AddrInfo
 
 WP_GAME_VERSION = None
-
-SUPPORTED_GAME_IDS = {
-    "SUPE01": "NTSC-U",
-    "SUPP01": "PAL",
-}
 
 # Process names used by the common Dolphin builds and forks. Store names
 # without the optional Windows .exe suffix so one list works on every OS.
@@ -45,6 +41,7 @@ class DolphinClient:
         self.attempt = 1
         self.told_region = False
         self.told_fork_warning = False
+        self.resolved_addrs = {}
 
 
     @staticmethod
@@ -118,7 +115,7 @@ class DolphinClient:
         global WP_GAME_VERSION
 
         try:
-            byte = self.read_bytes(0x80000000, 6)
+            byte = self.dme.read_bytes(0x80000000, 6)
             decoded = byte.decode("utf-8", errors="ignore")
         except RuntimeError:
             self.logger.info("Waiting for memory to initialise...")
@@ -164,103 +161,55 @@ class DolphinClient:
         self.told_region = False
         self.told_fork_warning = False
 
-    def read_byte(self, address: Any) -> Any:
-        self._assert_hooked()
-        result = self.dme.read_byte(address)
-        return result
+    def _resolve_addr(self, address: AddrInfo) -> int:
+        """Resolves chained AddrInfos and pointers in an address"""
 
-    def read_bytes(self, address: Any, bytes_to_read: int) -> Any:
-        self._assert_hooked()
-        result = self.dme.read_bytes(address, bytes_to_read)
-        return result
-
-    def read_word(self, address: Any) -> Any:
-        self._assert_hooked()
-        result = self.dme.read_word(address)
-        return result
-
-    def read_float(self, address: Any) -> Any:
-        self._assert_hooked()
-        result = self.dme.read_float(address)
-        return result
-
-    def read_string(self, address: int) -> str:
-        self._assert_hooked()
-        byte = self.dme.read_bytes(address, 5)
-        # Decode and strip out the invisible null bytes
-        decoded = byte.decode("utf-8", errors="ignore").rstrip('\x00')
-        return decoded
-
-    def write_string(self, address: Any, string: str) -> Any:
-        self._assert_hooked()
-        encoded = string.encode("utf-8")
-        self.dme.write_bytes(address, encoded)
-
-    def write_byte(self, address: Any, data: Any):
-        self._assert_hooked()
-        self.dme.write_byte(address, data)
-
-    def write_bytes(self, address: Any, data: Any) -> Any:
-        self._assert_hooked()
-        self.dme.write_bytes(address, data)
-
-    def write_float(self, address: Any, data: Any):
-        self._assert_hooked()
-        self.dme.write_float(address, data)
-
-    def write_word(self, address: Any, data: Any):
-        self._assert_hooked()
-        self.dme.write_word(address, data)
-
-    def follow_pointers(self, address: Any, pointers: list):
-        self._assert_hooked()
-        result = self.dme.follow_pointers(address, list(pointers))
-        return result
-
-    def read_pointer(self, address: Any, pointers: list[int], data_type: str, length: int = 4) -> Any:
-        """
-        Resolves a pointer path and extracts the final value using structural pattern matching.
-        Supported types: 'string', 'byte', 'bytes', 'float', 'word'
-        This function is only used when the address at the pointer isn't used multiple times within the function
-        """
         self._assert_hooked()
 
-        resolved_addr = self.dme.follow_pointers(address, list(pointers))
+        if address.addr in self.resolved_addrs:
+            return self.resolved_addrs[address.addr]
 
-        match data_type.lower().strip():
-            case "string":
-                return self.read_string(resolved_addr)
-            case "byte":
-                return self.read_byte(resolved_addr)
-            case "bytes":
-                return self.read_bytes(resolved_addr, length)
-            case "float":
-                return self.read_float(resolved_addr)
-            case "word":
-                return self.read_word(resolved_addr)
-            case _:
-                raise ValueError(f"Unsupported data type: {data_type}")
+        chain: list[AddrInfo] = []
+        curr: AddrInfo | int = address
 
-    def write_pointer(self, address: Any, pointers: list[int], data_type: str, data: Any) -> None:
-        """
-        Resolves a pointer path and writes the value to the final address based on a type string.
-        Supported types: 'string', 'byte', 'bytes', 'float', 'word'
-        This function is only used when the address at the pointer isn't used multiple times within the function
-        """
+        while isinstance(curr, AddrInfo):
+            chain.append(curr)
+            curr = curr.addr
+
+        if not isinstance(curr, int):
+            raise TypeError(f"Expected int or AddrInfo for addr, got {type(curr).__name__}")
+
+        addr = curr
+        # Walk from innermost/base AddrInfo outward to outermost
+        for node in reversed(chain):
+            if node.pointers:
+                addr = self.dme.follow_pointers(addr, node.pointers)
+
+        self.resolved_addrs[address.addr] = addr
+        return addr
+
+    def read(self, address: AddrInfo) -> Any:
         self._assert_hooked()
 
-        resolved_addr = self.dme.follow_pointers(address, list(pointers))
+        addr = self._resolve_addr(address)
 
-        match data_type.lower().strip():
-            case "string":
-                self.write_string(resolved_addr, str(data))
-            case "byte":
-                self.write_byte(resolved_addr, data)
-            case "bytes":
-                self.write_bytes(resolved_addr, data)
-            case "float":
-                self.write_float(resolved_addr, float(data))
-            case "word":
-                self.write_word(resolved_addr, data)
-            case _:
-                raise ValueError(f"Unsupported data type for writing: {data_type}")
+        match address.type:
+            case 1: return self.dme.read_byte(addr)
+            case 2: return self.dme.read_bytes(addr, 2)
+            case 3: return self.dme.read_word(addr)
+            case 4: return self.dme.read_float(addr)
+            case 5: return self.dme.read_bytes(address, 5).decode("utf-8", errors="ignore").rstrip('\x00')
+            case _: raise ValueError(f"AddrInfo.type={address.type} doesn't exist inside the class!")
+
+    def write(self, address: AddrInfo, value: Any):
+        self._assert_hooked()
+
+        addr = self._resolve_addr(address)
+
+        match address.type:
+            case 1: self.dme.write_byte(addr, int(value))
+            case 2: self.dme.write_bytes(addr, int(value))
+            case 3: self.dme.write_word(addr, int(value))
+            case 4: self.dme.write_float(addr, float(value))
+            case 5: self.dme.write_bytes(addr, value.encode("utf-8"))
+            case _: raise ValueError(f"AddrInfo.type={address.type} doesn't exist inside the class!")
