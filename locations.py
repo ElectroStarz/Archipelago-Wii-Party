@@ -12,6 +12,8 @@ from .WPUtils import *
 if TYPE_CHECKING:
     from . import WiiPartyWorld
 
+PG_ORDER = ["Board Game Island", "Globe Trot", "Mii of a Kind", "Spin-Off", "Bingo"]
+
 class WPLocation(Location):
     game = "Wii Party"
 
@@ -40,7 +42,6 @@ class WPGroup(str, Enum):
     PRECISION = "Precision"
     PUZZLE = "Puzzle"
     SKLUCK = "Skill and Luck"
-
 
 class MinigameType(str, Enum):
     FOUR_PLAYER = "Four Player Locations"
@@ -170,13 +171,13 @@ ntscu_locations = {
     "Win Flap Hurdles":        LocData(base_id + 100011, MinigameType.FOUR_PLAYER, WPGroup.REACTION),
 }
 
-free_locations = {f"Free {i}": LocData(base_id + 20000 + i, MinigameType.FOUR_PLAYER, WPGroup.SKILL) for i in range(50)}
+#free_locations = {f"Free {i}": LocData(base_id + 20000 + i, MinigameType.FOUR_PLAYER, WPGroup.SKILL) for i in range(50)}
 
 location_table = {
     **minigame_locations,
     **bgi_locations,
     **ntscu_locations,
-    **free_locations
+    #**free_locations
 }
 
 LOCATION_NAME_TO_ID = {location_name: data.id for location_name, data in location_table.items()}
@@ -222,15 +223,6 @@ def create_regular_locations(world: WiiPartyWorld) -> None:
         MinigameType.ONE_VS_ONE: one_vs_one_minigames,
         MinigameType.PAIR: pair_minigames,
     }
-
-    # Map the player size enum to the player's toggle option object
-    type_to_option = {
-        MinigameType.FOUR_PLAYER: world.options.four_player_minigames,
-        MinigameType.ONE_VS_THREE: world.options.one_vs_three_minigames,
-        MinigameType.ONE_VS_ONE: world.options.one_vs_one_minigames,
-        MinigameType.PAIR: world.options.pair_minigames,
-    }
-
     # Map the group enum to the player's toggle option object
     group_to_option = {
         WPGroup.SKILL: world.options.skill_minigames,
@@ -247,16 +239,12 @@ def create_regular_locations(world: WiiPartyWorld) -> None:
         if not data or not data.type or not data.group:
             continue
 
-        player_option = type_to_option[data.type]
         group_option = group_to_option[data.group]
 
         # Check .value to see if the user actually enabled both options in their YAML
-        if player_option.value and group_option.value:
+        if group_option.value:
             region = type_to_region[data.type]
             add_location(minigame_name, region)
-
-
-    world.get_region("Board Game Island").add_locations(get_location_names_with_ids([loc for loc in free_locations]))
 
     party_name_to_dict = {
         "Board Game Island": bgi_locations
@@ -266,7 +254,7 @@ def create_regular_locations(world: WiiPartyWorld) -> None:
         "Board Game Island": bgi
     }
 
-    for party_game in world.options.party_games.value:
+    for party_game in [pg for pg in PG_ORDER if pg in world.options.party_games.value]:
         for loc in party_name_to_dict[party_game]:
 
             add_location(loc, party_name_to_region[party_game])

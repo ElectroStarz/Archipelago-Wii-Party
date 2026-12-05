@@ -25,59 +25,32 @@ class PartyGames(OptionSet):
     default = {"Board Game Island"}#, "Globe Trot", "Mii of a Kind", "Spin-Off", "Bingo"}
 
 class RandomiseBGISpots(Toggle):
-    """Randomise the spots on Board Game Island (Credit of Dorian)"""
-    display_name = "Randomise BGI spots"
-    default = False
-
-class FourPlayerMinigames(Toggle):
-    """Enables 4 Player Minigames"""
-    display_name = "4 Player Minigames"
-    default = False
-
-class OnevsThreeMinigames(Toggle):
-    """Enables 1 vs 3 Minigames"""
-    display_name = "1 vs 3 Minigames"
-    default = False
-
-class OnevsOneMinigames(Toggle):
-    """Enables 1 vs 1 Minigames"""
-    display_name = "1 vs 1 Minigames"
-    default = False
-
-class PairMinigames(Toggle):
-    """Enables Pair Minigames"""
-    display_name = "Pair Minigames"
-    default = False
+    """Randomise the spots on Board Game Island (Credit of Dorian & Saulf)"""
+    display_name = "Randomise Board Game Island Spots"
 
 class SkillMinigames(Toggle):
     """Enables skill based minigames for each player type you've enabled"""
     display_name = "Skill Minigames"
-    default = False
 
 class LuckMinigames(Toggle):
     """Enables luck based minigames for each player type you've enabled"""
     display_name = "Luck Minigames"
-    default = False
 
 class SkluckMinigames(Toggle):
     """Enables minigames that aren't just skill, but also luck based for each player type you've enabled"""
     display_name = "Skill/Luck Minigames"
-    default = False
 
 class ReactionMinigames(Toggle):
     """Enables reaction based minigames for each player type you've enabled"""
     display_name = "Reaction Minigames"
-    default = False
 
 class PrecisionMinigames(Toggle):
     """Enables precision based minigames for each player type you've enabled"""
     display_name = "Precision Minigames"
-    default = False
 
 class PuzzleMinigames(Toggle):
     """Enables puzzle minigames for each player type you've enabled"""
     display_name = "Puzzle Minigames"
-    default = False
 
 class TrapChance(Range):
     """The chance a filler is swapped with a trap"""
@@ -96,10 +69,6 @@ wii_party_option_groups = [
         RandomiseBGISpots,
     ]),
     OptionGroup("Minigame Options", [
-        FourPlayerMinigames,
-        OnevsThreeMinigames,
-        OnevsOneMinigames,
-        PairMinigames,
         SkillMinigames,
         LuckMinigames,
         SkluckMinigames,
@@ -118,10 +87,6 @@ class WiiPartyOptions(PerGameCommonOptions):
     game_region: GameRegion
     party_games: PartyGames
     randomise_bgi_spots: RandomiseBGISpots
-    four_player_minigames: FourPlayerMinigames
-    one_vs_three_minigames: OnevsThreeMinigames
-    one_vs_one_minigames: OnevsOneMinigames
-    pair_minigames: PairMinigames
     skill_minigames: SkillMinigames
     luck_minigames: LuckMinigames
     skluck_minigames: SkluckMinigames

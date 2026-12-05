@@ -35,12 +35,6 @@ def set_all_rules(world: WiiPartyWorld) -> None:
     set_completion_condition(world)
 
 def set_all_location_rules(world: WiiPartyWorld) -> None:
-    type_to_option = {
-        MinigameType.FOUR_PLAYER: world.options.four_player_minigames,
-        MinigameType.ONE_VS_THREE: world.options.one_vs_three_minigames,
-        MinigameType.ONE_VS_ONE: world.options.one_vs_one_minigames,
-        MinigameType.PAIR: world.options.pair_minigames,
-    }
 
     group_to_option = {
         MinigameGroup.SKILL: world.options.skill_minigames,
@@ -57,15 +51,15 @@ def set_all_location_rules(world: WiiPartyWorld) -> None:
         if not data.type or not data.wp_group:
             continue
 
-        player_option = type_to_option[data.type]
         group_option = group_to_option[data.wp_group]
 
-        if player_option.value and group_option.value:
+        if group_option.value:
             set_rule(f"Win {minigame}", Has(get_correct_name(minigame, world)), world)
 
 def set_goal_rules(world: WiiPartyWorld) -> None:
-    bgi_rule = Has("Board Game Island")
-    world.set_rule(world.get_location("Win Board Game Island!"), bgi_rule)
+    if "Board Game Island" in world.options.party_games.value:
+        bgi_rule = Has("Board Game Island")
+        world.set_rule(world.get_location("Win Board Game Island!"), bgi_rule)
 
 def set_completion_condition(world: WiiPartyWorld) -> None:
     world.set_completion_rule(Has("Victory!"))

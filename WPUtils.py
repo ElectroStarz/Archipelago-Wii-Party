@@ -229,7 +229,7 @@ MINIGAME_DATA = {
 MINIGAME_NAME_TO_ID = {data[1]: id for id, data in MINIGAME_DATA.items()}
 
 # === Minigame roulette pool ===
-# Addresses are for the PAL build. Each entry is 0x20 bytes: +0x00 = ID, +0x08 = type, +0x19 = in-pool flag.
+# Each entry is 0x20 bytes: +0x00 = ID, +0x08 = type, +0x19 = in-pool flag.
 # Clearing the in-pool flag stops the roulette from ever picking that minigame.
 MINIGAME_TABLE_BASE = 0x801DD0E0
 MINIGAME_TABLE_STRIDE = 0x20
