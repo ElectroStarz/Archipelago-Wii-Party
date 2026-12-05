@@ -15,7 +15,6 @@ from . import dolphin_connection as dc
 from .WPInterface import WPInterface, ConnectionState
 from .. import WPUtils
 from .memory_addresses import *
-from .common_address_library import AddressLib
 from ..items import item_table, filler,traps
 from ..locations import LOCATION_NAME_TO_ID, location_table
 
@@ -28,11 +27,11 @@ except ModuleNotFoundError:
     from CommonClient import CommonContext as SuperContext, ClientCommandProcessor as SuperCommandProcessor
 
 
-YAML_GAME_VERSION = None
+YAML_GAME_VERSION: str | None = None
 
 
-ITEM_ID_TO_NAME = {data.code: name for name, data in item_table.items()}
-LOCATION_ID_TO_NAME = {data.code: name for name, data in location_table.items()}
+ITEM_ID_TO_NAME = {data.id: name for name, data in item_table.items()}
+LOCATION_ID_TO_NAME = {data.id: name for name, data in location_table.items()}
 
 CLIENT_VERSION = "0.0.1"
 COMPATIBLE_VERSIONS = []
@@ -65,6 +64,18 @@ class WPCommandProcessor(SuperCommandProcessor):
         """Display the current Dolphin connection status."""
         logger.info(f"Connection Status: {status_messages[self.ctx.connection_state]}")
 
+    def _cmd_unlocked(self, item_type: str):
+        """Displays your unlocked items
+        :param item_type: minigames/mg, party_games/pg,"""
+
+        match item_type.casefold():
+            case "pg" | "party_games":
+                logger.info(f"Unlocked Party Games: {', '.join(self.ctx.unlocked_party_games)}")
+            case "mg" | "minigames":
+                logger.info(f"Unlocked Minigames: {', '.join(self.ctx.unlocked_minigames)}")
+            case _:
+                logger.info(f"'{item_type}' is not a valid type!")
+
     def _cmd_debug_mode(self):
         """Toggle client debugging on and off (Default off)"""
         if not self.ctx.DEBUGGING:
@@ -96,56 +107,53 @@ class WPCommandProcessor(SuperCommandProcessor):
         except ValueError:
             logger.info(f"Error: '{amount}' is not a valid number! Please enter an integer.")
 
-    def _cmd_read_address(self, address: str, addr_type: str, pointers: str | None):
+    def _cmd_read_address(self, address: str, addr_type: str, pointers: str | None = None):
         """Read the value of any address - Used for diagnostic purposes.
         :param address: Should look like 0x80000000 (8 digits after 0x),
         :param addr_type: Any from Byte, Halfword, Word, Float or String.
         :param pointers: Optional and should look like 0x1F4, 0x8,"""
 
         try:
-            numeric_address = int(address, 16)
+            parsed_address = int(address.strip(), 16)
         except ValueError:
             return f"Error: '{address}' is not a valid hexadecimal address."
 
-        if pointers:
-            new_pointers = []
-            for p in pointers:
-                # Strip out any brackets or commas
-                clean_p = p.replace("[", "").replace("]", "").replace(",", "")
+        type_map = {
+            "byte": AddrType.BYTE,
+            "halfword": AddrType.HALFWORD,
+            "word": AddrType.WORD,
+            "float": AddrType.FLOAT,
+            "string": AddrType.STRING,
+        }
+        try:
+            parsed_type = type_map[addr_type.strip().casefold()]
+        except KeyError:
+            error_msg = f"Error: Unsupported address type '{addr_type}'"
+            logger.error(error_msg)
+            return error_msg
 
-                # Skip any empty strings caused by extra spaces
+        new_pointers: list[int] = []
+        if pointers:
+            for raw_p in pointers.split(","):
+                clean_p = raw_p.strip().lstrip("[").rstrip("]").strip()
                 if not clean_p:
                     continue
-
                 try:
                     new_pointers.append(int(clean_p, 16))
                 except ValueError:
-                    return f"Error: Pointer '{p}' is not valid hex."
-            final_address = self.ctx.game_interface.dolphin_client.follow_pointers(numeric_address, new_pointers)
-        else:
-            final_address = numeric_address
+                    return f"Error: Pointer '{raw_p.strip()}' is not valid hex."
 
         client = self.ctx.game_interface.dolphin_client
-        result = ""
+        addr_info = AddrInfo(parsed_address, parsed_type, tuple(new_pointers) if new_pointers else None)
 
-        match addr_type.casefold():
-            case "byte":
-                result = client.read_byte(final_address)
-            case "halfword":
-                result = client.read_bytes(final_address, 2)
-            case "word":
-                result = client.read_word(final_address)
-            case "float":
-                result = client.read_float(final_address)
-            case "string":
-                result = client.read_string(final_address)
-            case _:
-                error_msg = f"Error: Unsupported address type '{addr_type}'"
-                logger.error(error_msg)
-                return error_msg
+        try:
+            result = client.read(addr_info)
+        except Exception as e:
+            error_msg = f"Error reading {hex(parsed_address)}: {e}"
+            logger.error(error_msg)
+            return error_msg
 
-        # Format final_address with hex() makes it easier to read back.
-        logger.info(f"[Memory Read] {addr_type} at {hex(final_address)}. Result: {result}")
+        logger.info(f"[Memory Read] {parsed_type} at {hex(parsed_address)}. Result: {result}")
         return result
 
 # noinspection PyAttributeOutsideInit
@@ -159,16 +167,13 @@ class WPContext(SuperContext):
     game_interface: WPInterface
     connection_state = ConnectionState.DISCONNECTED
     slot_data: dict[str, Any] = {}
-    last_error_message: Optional[str] = None
+
     settings = get_settings()["wii_party_settings"]
     auto_open: bool = settings["auto_open"]
-    dolphin_path: str = settings["dolphin_path"]
-    path_to_json: str = settings["wp_json_path"]
 
     def __init__(self, server_address: str, password: str):
         super().__init__(server_address, password)
         self.game_interface = WPInterface(logger)
-        self.addresslib = AddressLib()
         self.items_received = []
         self.items_handled = set()
         self.start_process = True
@@ -352,7 +357,8 @@ class WPContext(SuperContext):
             self.slot_data = args.get("slot_data", {})
 
             global YAML_GAME_VERSION
-            YAML_GAME_VERSION = self.slot_data.get("game_region", "Unknown")
+            yaml_ver = self.slot_data.get("game_region", 0)
+            YAML_GAME_VERSION = {1: "PAL", 2: "NTSC-U"}.get(int(yaml_ver), "Unknown")
             self.enabled_party_games = self.slot_data.get("party_games", ())
 
             # Slot is known now - load/create the per-slot consumable save before items arrive.
@@ -362,7 +368,7 @@ class WPContext(SuperContext):
                     self.send_msgs([{"cmd": "LocationChecks", "locations": sorted(self.locations_checked)}])
                 )
 
-            if YAML_GAME_VERSION != dc.WP_GAME_VERSION:
+            if YAML_GAME_VERSION != dc.WP_GAME_VERSION and YAML_GAME_VERSION is not None and dc.WP_GAME_VERSION is not None:
                 logger.info(f"Your YAML defined game version ({YAML_GAME_VERSION}) doesn't match your current version ({dc.WP_GAME_VERSION})!\n"
                             f"Item & Location names won't appear the same!")
 
@@ -554,7 +560,8 @@ class WPContext(SuperContext):
 
         client = self.game_interface.dolphin_client
         for minigame_id, allowed in pool.items():
-            client.write_byte(WPUtils.MINIGAME_ID_TO_POOL_ADDRESS[minigame_id], 1 if allowed else 0)
+            addr = AddrInfo(WPUtils.MINIGAME_ID_TO_POOL_ADDRESS[minigame_id], AddrType.BYTE)
+            client.write(addr, 1 if allowed else 0)
 
         self.last_minigame_pool = pool
         self.last_minigame_pool_write = now
@@ -679,15 +686,15 @@ class WPContext(SuperContext):
                     elif self.connection_state == ConnectionState.PG_RESULTS:
                         await self.handle_in_pg_results()
 
-                    if self.connection_state not in [ConnectionState.MENU, ConnectionState.PG_RESULTS]:
+                    if self.connection_state not in [ConnectionState.MENU, ConnectionState.PG_RESULTS, ConnectionState.PG_RESULTS]:
                         await self.handle_custom_minigame()
 
                     await self.handle_received_items()
 
-                    # Needs to be happening all the time
-                    # Saulf Patches??? I forgot what this was for
-                    self.game_interface.dolphin_client.write_bytes(0x8042fd444, 0x800013B0)
-                    self.game_interface.dolphin_client.write_bytes(0x8042fd440, 0x800014B0)
+                    # # Needs to be happening all the time
+                    # # Saulf Patches??? I forgot what this was for
+                    # self.game_interface.dolphin_client.write(0x8042fd444, 0x800013B0)
+                    # self.game_interface.dolphin_client.write(0x8042fd440, 0x800014B0)
 
                 await asyncio.sleep(0.1)
 
@@ -710,7 +717,10 @@ class WPContext(SuperContext):
         # Need to figure out some way of getting the riivolution to the user, might just store it in the user's
         # dolphin appdata folder idk
 
-        subprocess.run([f"{self.dolphin_path} --exec={self.path_to_json} -b --config=Dolphin.Core.EnableCheats=False "
+        dolphin_path: str = self.settings["dolphin_path"]
+        path_to_json: str = self.settings["wp_json_path"]
+
+        subprocess.run([f"{dolphin_path} --exec={path_to_json} -b --config=Dolphin.Core.EnableCheats=False "
                         f"--config=Achievements.Achievements.Enabled=False"])
 
 
@@ -742,7 +752,7 @@ class WPContext(SuperContext):
 
         type, name = self.game_interface.get_current_minigame()
 
-        if type not in self.unlocked_party_games:
+        if name not in self.unlocked_minigames:
             return
 
         await self.check_location(f"Win {name}")
@@ -755,7 +765,7 @@ class WPContext(SuperContext):
 
         mode = self.game_interface.get_active_mode()
 
-        if mode not in self.unlocked_minigames:
+        if mode not in self.unlocked_party_games:
             return
 
         await self.check_location(f"Win {mode}")
@@ -765,9 +775,12 @@ class WPContext(SuperContext):
 
         Currently, checks how far away the player is from the goal, determines if they are physically past the obstacle"""
 
-        p1_spots_left = self.game_interface.dolphin_client.read(BGIAddresses.p1_to_goal)
+        try:
+            p1_spots_left = self.game_interface.dolphin_client.read(BGIAddresses.p1_to_goal)
+        except RuntimeError:
+            return
 
-        if p1_spots_left > 73 or p1_spots_left < 0:
+        if p1_spots_left >= 73 or p1_spots_left <= 0:
             return
 
         if p1_spots_left < 51:
@@ -785,10 +798,10 @@ class WPContext(SuperContext):
     # === Where to handle what ===
 
     async def handle_in_menu(self):
-        await self.handle_bgi_obstacle_checks()
+        pass
 
     async def handle_in_bgi(self):
-        pass
+        await self.handle_bgi_obstacle_checks()
 
     async def handle_in_globe_trot(self):
         pass

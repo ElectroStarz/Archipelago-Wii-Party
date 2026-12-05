@@ -20,27 +20,26 @@ class AddrType(Enum):
 class AddrInfo:
     addr: int | AddrInfo
     type: AddrType
-    pointers: list[int] | None = None
-
+    pointers: tuple[int, ...] | None = None
 
 class Pointers:
     """Pointers for any address"""
-    paused = [0x08, 0x10, 0x1D]
+    paused = (0x08, 0x10, 0x1D)
 
     class BGI:
         """Pointers for Board Game Island"""
-        generic_data = [0x10, 0x18, 0x00, 0x14, 0x98]  # Anything inside this will have GD in the comment
+        generic_data = (0x10, 0x18, 0x00, 0x14, 0x98)  # Anything inside this will have GD in the comment
 
-        current_turn = [0x1CC]  # GD
-        player_in_turn_1 = [0x1D0]  # GD
-        player_in_turn_2 = [0x1D4]  # GD
-        player_in_turn_3 = [0x1D8]  # GD
-        player_in_turn_4 = [0x1DC]  # GD
+        current_turn = (0x1CC,)  # GD
+        player_in_turn_1 = (0x1D0,)  # GD
+        player_in_turn_2 = (0x1D4,)  # GD
+        player_in_turn_3 = (0x1D8,)  # GD
+        player_in_turn_4 = (0x1DC,)  # GD
 
-        p1_to_goal = [0x1F4]  # GD
-        p2_to_goal = [0x1F8]  # GD
-        p3_to_goal = [0x1FC]  # GD
-        p4_to_goal = [0x200]  # GD
+        p1_to_goal = (0x1F4,)  # GD
+        p2_to_goal = (0x1F8,)  # GD
+        p3_to_goal = (0x1FC,)  # GD
+        p4_to_goal = (0x200,)  # GD
 
 
 class GameAddresses:

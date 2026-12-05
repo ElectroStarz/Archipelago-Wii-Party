@@ -67,7 +67,7 @@ class WPInterface:
     def get_active_mode(self) -> str:
         """Returns the active mode, regardless whether the rel is loaded"""
 
-        mode = self.dolphin_client.read_word(GameAddresses.game_mode)
+        mode = self.dolphin_client.read(GameAddresses.game_mode)
 
         mode_to_string = {
             0x00: "Board Game Island",
@@ -96,9 +96,9 @@ class WPInterface:
     def mini_player_won(self) -> bool | None:
         """Evaluates if the player has won a minigame, returns None if the results haven't been decided"""
 
-        in_results = self.dolphin_client.read_bytes(GameAddresses.mini_in_results, 2)
-        current_rel = self.dolphin_client.read_byte(GameAddresses.current_rel)
-        placement = self.dolphin_client.read_byte(PlayerAddresses.minigame_placement)
+        in_results = self.dolphin_client.read(GameAddresses.mini_in_results)
+        current_rel = self.dolphin_client.read(GameAddresses.current_rel)
+        placement = self.dolphin_client.read(PlayerAddresses.minigame_placement)
 
         if not in_results and current_rel != 106:
             # Results not decided
@@ -114,10 +114,10 @@ class WPInterface:
     def pg_player_won(self) -> bool | None:
         """Evaluates if the player has won a party game, returns None if the results haven't been decided"""
 
-        in_results = self.dolphin_client.read_bytes(GameAddresses.pg_in_results, 2)
+        in_results = self.dolphin_client.read(GameAddresses.pg_in_results)
 
         # NEED TO FIND PG PLACEMENT
-        placement = self.dolphin_client.read_byte(PlayerAddresses.minigame_placement)
+        placement = self.dolphin_client.read(PlayerAddresses.minigame_placement)
 
         if not in_results:
             # Results not decided
@@ -128,7 +128,7 @@ class WPInterface:
     def get_current_minigame(self) -> tuple[str, str]:
         """Returns the Minigame Type, Minigame Name"""
 
-        type, name = MINIGAME_DATA[self.dolphin_client.read_word(GameAddresses.minigame_id)]
+        type, name = MINIGAME_DATA[self.dolphin_client.read(GameAddresses.minigame_id)]
 
         if WPctx.YAML_GAME_VERSION == 2: # 2 = NTSC-U
             name = PAL_TO_NTSCU[name]
@@ -138,7 +138,7 @@ class WPInterface:
     def get_cpu_skill(self) -> tuple[int, str]:
         """Returns the CPU Skill int and string"""
 
-        value = self.dolphin_client.read_byte(CPUAddresses.current_skill)
+        value = self.dolphin_client.read(CPUAddresses.current_skill)
 
         return value, {0: "Beginner", 1: "Standard", 2: "Advanced", 3: "Expert", 4: "Master"}[value]
 
@@ -146,7 +146,7 @@ class WPInterface:
     def in_minigame(self) -> bool:
         """Checks if the current rel loaded is a minigame"""
 
-        current_map = self.dolphin_client.read_byte(GameAddresses.current_rel)
+        current_map = self.dolphin_client.read(GameAddresses.current_rel)
         string = REL_TO_NAME.get(current_map)
         non_minigames = ["boot", "loading", "inst", "menu", "Board Game Island", "Spin-Off", "Globe Trot",
         "Mii of a Kind", "Balance Boat", "Balance Boat Time Attack", "Friend Connection", "Match-Up", "Buddy Quiz",
@@ -159,7 +159,7 @@ class WPInterface:
     def is_in_menu(self) -> bool:
         """Checks the current rel loaded to see if we're in the menu"""
 
-        current_map = self.dolphin_client.read_byte(GameAddresses.current_rel)
+        current_map = self.dolphin_client.read(GameAddresses.current_rel)
         string = REL_TO_NAME.get(current_map)
 
         return string == "menu"
@@ -167,7 +167,7 @@ class WPInterface:
     def is_bgi(self) -> bool:
         """Checks the current rel loaded to see if BGI is loaded"""
 
-        current_map = self.dolphin_client.read_byte(GameAddresses.current_rel)
+        current_map = self.dolphin_client.read(GameAddresses.current_rel)
         string = REL_TO_NAME.get(current_map)
 
         return string == "Board Game Island"
@@ -175,7 +175,7 @@ class WPInterface:
     def is_globe_trot(self) -> bool:
         """Checks the current rel loaded to see if Globe Trot is loaded"""
 
-        current_map = self.dolphin_client.read_byte(GameAddresses.current_rel)
+        current_map = self.dolphin_client.read(GameAddresses.current_rel)
         string = REL_TO_NAME.get(current_map)
 
         return string == "Globe Trot"
@@ -183,7 +183,7 @@ class WPInterface:
     def is_mii_of_a_kind(self) -> bool:
         """Checks the current rel loaded to see if Mii of a Kind (Swap Meet) is loaded"""
 
-        current_map = self.dolphin_client.read_byte(GameAddresses.current_rel)
+        current_map = self.dolphin_client.read(GameAddresses.current_rel)
         string = REL_TO_NAME.get(current_map)
 
         return string == "Mii of a Kind"
@@ -191,7 +191,7 @@ class WPInterface:
     def is_spin_off(self) -> bool:
         """Checks the current rel loaded to see if Spin-Off is loaded"""
 
-        current_map = self.dolphin_client.read_byte(GameAddresses.current_rel)
+        current_map = self.dolphin_client.read(GameAddresses.current_rel)
         string = REL_TO_NAME.get(current_map)
 
         return string == "Spin-Off"
@@ -199,7 +199,7 @@ class WPInterface:
     def is_bingo(self) -> bool:
         """Checks the current rel loaded to see if Bingo is loaded"""
 
-        current_map = self.dolphin_client.read_byte(GameAddresses.current_rel)
+        current_map = self.dolphin_client.read(GameAddresses.current_rel)
         string = REL_TO_NAME.get(current_map)
 
         return string == "Bingo"
@@ -207,7 +207,7 @@ class WPInterface:
     def is_loading(self) -> bool:
         """Checks the current rel loaded to see if we're in some sort of loading screen"""
 
-        current_map = self.dolphin_client.read_byte(GameAddresses.current_rel)
+        current_map = self.dolphin_client.read(GameAddresses.current_rel)
         string = REL_TO_NAME.get(current_map)
 
         return string in ["loading", "boot"]
@@ -215,34 +215,28 @@ class WPInterface:
     def is_instructions(self) -> bool:
         """Checks the current rel loaded to see if we're in the instructions (WITHOUT RESULTS)"""
 
-        current_map = self.dolphin_client.read_byte(GameAddresses.current_rel)
+        current_map = self.dolphin_client.read(GameAddresses.current_rel)
         string = REL_TO_NAME.get(current_map)
-        mini_in_results = self.dolphin_client.read_bytes(GameAddresses.mini_in_results, 2)
-        pg_in_results = self.dolphin_client.read_bytes(GameAddresses.pg_in_results, 2)
+        mini_in_results = self.dolphin_client.read(GameAddresses.mini_in_results)
+        pg_in_results = self.dolphin_client.read(GameAddresses.pg_in_results)
 
-        mini_flag = int.from_bytes(mini_in_results, byteorder="big")
-        pg_flag = int.from_bytes(pg_in_results, byteorder="big")
-
-        return string == "inst" and not mini_flag and not pg_flag
+        return string == "inst" and not mini_in_results and not pg_in_results
 
     def in_results(self) -> int:
         """Checks if we're in the results screen for either Party Games or Minigames
         Returns 1 if we're in the minigame results, 2 if we're in the party game results, 0 if none"""
 
-        mini_in_results = self.dolphin_client.read_bytes(GameAddresses.mini_in_results, 2)
-        pg_in_results = self.dolphin_client.read_bytes(GameAddresses.pg_in_results, 2)
-        current_map = self.dolphin_client.read_byte(GameAddresses.current_rel)
+        mini_in_results = self.dolphin_client.read(GameAddresses.mini_in_results)
+        pg_in_results = self.dolphin_client.read(GameAddresses.pg_in_results)
+        current_map = self.dolphin_client.read(GameAddresses.current_rel)
         rel = REL_TO_NAME.get(current_map)
-
-        mini_flag = int.from_bytes(mini_in_results, byteorder="big")
-        pg_flag = int.from_bytes(pg_in_results, byteorder="big")
 
         party_games = ["Board Game Island", "Globe Trot", "Mii of a Kind", "Spin-Off", "Bingo"]
 
-        if mini_flag and rel == "inst":
+        if mini_in_results and rel == "inst":
             # Minigame Results
             return 1
-        elif pg_flag and self.get_active_mode() in party_games and rel == self.get_active_mode():
+        elif pg_in_results and self.get_active_mode() in party_games and rel == self.get_active_mode():
             # Party Game Result
             return 2
         else:

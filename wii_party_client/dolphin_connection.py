@@ -4,9 +4,9 @@ import Utils
 import dolphin_memory_engine as dme
 import asyncio
 import psutil
-from .memory_addresses import AddrInfo
+from .memory_addresses import AddrInfo, AddrType
 
-WP_GAME_VERSION = None
+WP_GAME_VERSION: str | None = None
 
 # Process names used by the common Dolphin builds and forks. Store names
 # without the optional Windows .exe suffix so one list works on every OS.
@@ -183,7 +183,7 @@ class DolphinClient:
         # Walk from innermost/base AddrInfo outward to outermost
         for node in reversed(chain):
             if node.pointers:
-                addr = self.dme.follow_pointers(addr, node.pointers)
+                addr = self.dme.follow_pointers(addr, list(node.pointers))
 
         self.resolved_addrs[address.addr] = addr
         return addr
@@ -194,12 +194,18 @@ class DolphinClient:
         addr = self._resolve_addr(address)
 
         match address.type:
-            case 1: return self.dme.read_byte(addr)
-            case 2: return self.dme.read_bytes(addr, 2)
-            case 3: return self.dme.read_word(addr)
-            case 4: return self.dme.read_float(addr)
-            case 5: return self.dme.read_bytes(address, 5).decode("utf-8", errors="ignore").rstrip('\x00')
-            case _: raise ValueError(f"AddrInfo.type={address.type} doesn't exist inside the class!")
+            case AddrType.BYTE:
+                return self.dme.read_byte(addr)
+            case AddrType.HALFWORD:
+                return int.from_bytes(self.dme.read_bytes(addr, 2), "big")
+            case AddrType.WORD:
+                return self.dme.read_word(addr)
+            case AddrType.FLOAT:
+                return self.dme.read_float(addr)
+            case AddrType.STRING:
+                return self.dme.read_bytes(addr, 5).decode("utf-8", errors="ignore").rstrip('\x00')
+            case _:
+                raise ValueError(f"AddrInfo.type={address.type} doesn't exist inside the class!")
 
     def write(self, address: AddrInfo, value: Any):
         self._assert_hooked()
@@ -207,9 +213,15 @@ class DolphinClient:
         addr = self._resolve_addr(address)
 
         match address.type:
-            case 1: self.dme.write_byte(addr, int(value))
-            case 2: self.dme.write_bytes(addr, int(value))
-            case 3: self.dme.write_word(addr, int(value))
-            case 4: self.dme.write_float(addr, float(value))
-            case 5: self.dme.write_bytes(addr, value.encode("utf-8"))
-            case _: raise ValueError(f"AddrInfo.type={address.type} doesn't exist inside the class!")
+            case AddrType.BYTE:
+                self.dme.write_byte(addr, int(value))
+            case AddrType.HALFWORD:
+                self.dme.write_bytes(addr, int(value).to_bytes(2, "big"))
+            case AddrType.WORD:
+                self.dme.write_word(addr, int(value))
+            case AddrType.FLOAT:
+                self.dme.write_float(addr, float(value))
+            case AddrType.STRING:
+                self.dme.write_bytes(addr, value.encode("utf-8"))
+            case _:
+                raise ValueError(f"AddrInfo.type={address.type} doesn't exist inside the class!")
